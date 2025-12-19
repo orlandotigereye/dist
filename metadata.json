@@ -1,0 +1,7 @@
+{
+  "name": "Li Chunfeng Physiognomy Master",
+  "description": "An advanced AI-powered Chinese physiognomy (face reading) system based on the teachings of Master Li Chunfeng, featuring 40-year fortune prediction and facial symmetry analysis.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

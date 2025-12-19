@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>李淳風御定 - 玄璣大成數理矩陣 v10.0</title>
+    <!-- 引入外部資源：核心庫與高階字體 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700;900&family=Noto+Sans+TC:wght@300;400;700&family=JetBrains+Mono:wght@300;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+
+    <style>
+        :root {
+            --paper-bg: #f9f6f0;
+            --ink-color: #1a1a1a;
+            --gold-primary: #854d0e;
+            --gold-deep: #451a03;
+            --seal-red: #b91c1c;
+            --wood-color: #166534;
+            --fire-color: #b91c1c;
+            --earth-color: #92400e;
+            --metal-color: #475569;
+            --water-color: #1e3a8a;
+            --glass-bg: rgba(255, 255, 255, 0.7);
+        }
+
+        /* 沉浸式背景與紙張特效 */
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #0f0f0f;
+            color: var(--ink-color);
+            margin: 0;
+            overflow-x: hidden;
+            background-image: radial-gradient(circle at center, #1a1a1a 0%, #000 100%);
+        }
+
+        .serif { font-family: 'Noto Serif TC', serif; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+
+        .parchment {
+            background-color: var(--paper-bg);
+            background-image: 
+                linear-gradient(rgba(133, 77, 14, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(133, 77, 14, 0.03) 1px, transparent 1px),
+                url("https://www.transparenttextures.com/patterns/old-map.png");
+            background-size: 20px 20px, 20px 20px, auto;
+            border: 2px solid #d4c4a8;
+            box-shadow: inset 0 0 120px rgba(133, 77, 14, 0.1), 0 30px 60px rgba(0,0,0,0.5);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* 掃描線與全息投影動畫 */
+        @keyframes master-scan {
+            0% { transform: translateY(-100%); opacity: 0; }
+            50% { opacity: 1; }
+            100% { transform: translateY(100%); opacity: 0; }
+        }
+        .scan-line {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 4px;
+            background: linear-gradient(to right, transparent, var(--gold-primary), #fff, var(--gold-primary), transparent);
+            box-shadow: 0 0 20px var(--gold-primary);
+            animation: master-scan 3.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+            z-index: 50;
+        }
+
+        /* 專業數據卡片 */
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(133, 77, 14, 0.15);
+            border-radius: 24px;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .glass-card:hover {
+            transform: translateY(-5px);
+            border-color: var(--gold-primary);
+            box-shadow: 0 15px 30px rgba(133, 77, 14, 0.1);
+        }
+
+        /* 印章特效 */
+        .seal-box {
+            width: 70px; height: 70px;
+            background: var(--seal-red);
+            border: 3px solid #7f1d1d;
+            border-radius: 4px;
+            display: flex; align-items: center; justify-content: center;
+            color: #fff; font-weight: 900; transform: rotate(-10deg);
+            box-shadow: 3px 3px 0px #450a0a;
+            position: relative; overflow: hidden;
+        }
+        .seal-box::after {
+            content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: url("https://www.transparenttextures.com/patterns/stone-wall.png");
+            opacity: 0.3;
+        }
+
+        /* D3 圖表相關樣式 */
+        .radar-area { fill: rgba(133, 77, 14, 0.2); stroke: var(--gold-primary); stroke-width: 3; }
+        .grid-line { stroke: rgba(133, 77, 14, 0.1); stroke-dasharray: 3,3; }
+        .axis-label { font-size: 10px; font-weight: 700; fill: var(--gold-deep); }
+
+        /* 導航分頁按鈕 */
+        .tab-trigger {
+            flex: 1; padding: 14px 8px; font-size: 11px; font-weight: 900; border-radius: 16px;
+            transition: all 0.3s ease; border: 1px solid transparent;
+        }
+        .tab-active {
+            background: var(--gold-primary); color: white;
+            box-shadow: 0 10px 20px rgba(133, 77, 14, 0.3);
+        }
+        .tab-inactive { color: #8c7e73; background: rgba(133, 77, 14, 0.05); }
+
+        /* 數理進度條 */
+        .matrix-bar { height: 8px; background: #e5e5e5; border-radius: 4px; overflow: hidden; }
+        .matrix-progress { height: 100%; transition: width 1.5s cubic-bezier(0.4, 0, 0.2, 1); }
+
+        /* 加載層動畫 */
+        .loading-overlay {
+            background: rgba(0,0,0,0.85); backdrop-filter: blur(8px);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .yin-yang {
+            font-size: 64px; animation: spin 4s linear infinite; color: var(--gold-primary);
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import { GoogleGenAI } from "https://esm.sh/@google/genai@1.34.0";
+
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // --- 核心常數與命理模型 ---
+        const TWELVE_PALACES = [
+            { name: "命宮", key: "life", desc: "主一生運勢總綱" },
+            { name: "財帛", key: "wealth", desc: "主資產與獲利能力" },
+            { name: "官祿", key: "career", desc: "主事業與社會地位" },
+            { name: "田宅", key: "estate", desc: "主房產與家庭根基" },
+            { name: "福德", key: "luck", desc: "主精神享福與祖廕" },
+            { name: "夫妻", key: "marriage", desc: "主配偶關係與合夥" },
+            { name: "遷移", key: "travel", desc: "主外地發展與變動" },
+            { name: "子女", key: "children", desc: "主後代子息與傳承" },
+            { name: "兄弟", key: "siblings", desc: "主平輩互動與助力" },
+            { name: "父母", key: "parents", desc: "主長輩緣分與教養" },
+            { name: "疾厄", key: "health", desc: "主體質與意外災害" },
+            { name: "奴僕", key: "friends", desc: "主下屬與社交關係" }
+        ];
+
+        const ELEMENTS = {
+            WOOD: { name: "木", color: "var(--wood-color)", bg: "bg-emerald-50", icon: "🌳" },
+            FIRE: { name: "火", color: "var(--fire-color)", bg: "bg-rose-50", icon: "🔥" },
+            EARTH: { name: "土", color: "var(--earth-color)", bg: "bg-amber-50", icon: "⛰️" },
+            METAL: { name: "金", color: "var(--metal-color)", bg: "bg-slate-50", icon: "⚔️" },
+            WATER: { name: "水", color: "var(--water-color)", bg: "bg-blue-50", icon: "🌊" }
+        };
+
+        const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+        // --- 數理邏輯引擎 ---
+        const MatrixEngine = {
+            // 計算三停比例與對稱性
+            calculateSymmetry: (pts) => {
+                const midX = pts[27].x;
+                let deviation = 0;
+                const checkPairs = [[0, 16], [1, 15], [36, 45], [48, 54]];
+                checkPairs.forEach(([l, r]) => {
+                    const lDist = Math.abs(pts[l].x - midX);
+                    const rDist = Math.abs(pts[r].x - midX);
+                    deviation += Math.abs(lDist - rDist);
+                });
+                return Math.max(0, 100 - (deviation / 4));
+            },
+
+            // 定位十二宮座標 (簡化座標映射)
+            mapPalaces: (pts) => {
+                return {
+                    life: pts[27], // 眉心
+                    wealth: pts[33], // 鼻頭
+                    career: pts[28], // 額中
+                    marriage: pts[1], // 奸門 (眼尾外側)
+                    children: pts[41], // 臥蠶
+                    health: pts[30], // 山根
+                    parents: pts[19], // 日月角 (眉上)
+                    estate: pts[38], // 田宅 (眼瞼)
+                };
+            },
+
+            // 判斷五行氣運
+            detectElement: (pixels) => {
+                const [r, g, b] = pixels;
+                if (r > 200 && g > 200 && b > 200) return ELEMENTS.METAL;
+                if (r > g && r > b) return ELEMENTS.FIRE;
+                if (g > r && g > b) return ELEMENTS.WOOD;
+                if (b > r && b > g) return ELEMENTS.WATER;
+                return ELEMENTS.EARTH;
+            }
+        };
+
+        // --- 視覺化組件：高階雷達圖 ---
+        const HighDetailRadar = ({ data }) => {
+            const svgRef = useRef();
+            useEffect(() => {
+                if (!data || !svgRef.current) return;
+                const svg = d3.select(svgRef.current);
+                svg.selectAll("*").remove();
+                const width = 320, height = 320, radius = 110;
+                const center = { x: width/2, y: height/2 };
+                const g = svg.append("g").attr("transform", `translate(${center.x}, ${center.y})`);
+                const angleStep = (Math.PI * 2) / data.length;
+
+                // 背景圓網
+                [20, 40, 60, 80, 100].forEach(level => {
+                    const levelPts = data.map((_, i) => {
+                        const angle = angleStep * i - Math.PI/2;
+                        const r = (radius * level) / 100;
+                        return [r * Math.cos(angle), r * Math.sin(angle)];
+                    });
+                    g.append("path").datum(levelPts).attr("d", d3.line().curve(d3.curveLinearClosed))
+                        .attr("fill", "none").attr("stroke", "rgba(133, 77, 14, 0.1)").attr("stroke-width", 1);
+                });
+
+                // 數據區塊
+                const pts = data.map((d, i) => {
+                    const angle = angleStep * i - Math.PI/2;
+                    const r = (radius * d.value) / 100;
+                    return [r * Math.cos(angle), r * Math.sin(angle)];
+                });
+                g.append("path").datum(pts).attr("d", d3.line().curve(d3.curveLinearClosed))
+                    .attr("class", "radar-area").style("filter", "drop-shadow(0 0 8px rgba(133, 77, 14, 0.3))");
+
+                // 標籤
+                data.forEach((d, i) => {
+                    const angle = angleStep * i - Math.PI/2;
+                    const x = (radius + 35) * Math.cos(angle);
+                    const y = (radius + 15) * Math.sin(angle);
+                    g.append("text").attr("x", x).attr("y", y).attr("text-anchor", "middle").attr("class", "axis-label serif").text(d.label);
+                });
+            }, [data]);
+            return <svg ref={svgRef} className="w-full h-[320px] mx-auto"></svg>;
+        };
+
+        // --- 視覺化組件：氣運波形圖 ---
+        const DestinyWave = ({ data }) => {
+            const svgRef = useRef();
+            useEffect(() => {
+                if (!data || !svgRef.current) return;
+                const svg = d3.select(svgRef.current);
+                svg.selectAll("*").remove();
+                const width = 340, height = 180;
+                const margin = { top: 20, right: 10, bottom: 30, left: 30 };
+                const x = d3.scalePoint().domain(data.map(d => d.age)).range([margin.left, width - margin.right]);
+                const y = d3.scaleLinear().domain([0, 100]).range([height - margin.bottom, margin.top]);
+
+                const area = d3.area().x(d => x(d.age)).y0(height - margin.bottom).y1(d => y(d.val)).curve(d3.curveMonotoneX);
+                const line = d3.line().x(d => x(d.age)).y(d => y(d.val)).curve(d3.curveMonotoneX);
+
+                const defs = svg.append("defs");
+                const grad = defs.append("linearGradient").attr("id", "destiny-grad").attr("x1", "0%").attr("y1", "0%").attr("x2", "0%").attr("y2", "100%");
+                grad.append("stop").attr("offset", "0%").attr("stop-color", "rgba(133, 77, 14, 0.5)");
+                grad.append("stop").attr("offset", "100%").attr("stop-color", "rgba(133, 77, 14, 0)");
+
+                svg.append("path").datum(data).attr("d", area).attr("fill", "url(#destiny-grad)");
+                svg.append("path").datum(data).attr("d", line).attr("fill", "none").attr("stroke", "var(--gold-primary)").attr("stroke-width", 3);
+                
+                svg.append("g").attr("transform", `translate(0, ${height - margin.bottom})`).call(d3.axisBottom(x).tickSize(0)).call(g => g.select(".domain").remove());
+            }, [data]);
+            return <svg ref={svgRef} className="w-full h-[180px]"></svg>;
+        };
+
+        // --- 主應用程式 ---
+        const App = () => {
+            const [status, setStatus] = useState('ready'); // ready, initializing, analyzing, done
+            const [image, setImage] = useState(null);
+            const [report, setReport] = useState(null);
+            const [activeTab, setActiveTab] = useState(0);
+            const [matrixLog, setMatrixLog] = useState([]);
+            
+            const imgRef = useRef(null);
+            const fileInputRef = useRef(null);
+
+            const pushLog = (msg) => setMatrixLog(prev => [...prev.slice(-5), `[MATRIX_LOG] ${msg}`]);
+
+            useEffect(() => {
+                const loadAssets = async () => {
+                    pushLog("系統初始化中...");
+                    const URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+                    try {
+                        await Promise.all([
+                            faceapi.nets.tinyFaceDetector.loadFromUri(URL),
+                            faceapi.nets.faceLandmark68Net.loadFromUri(URL)
+                        ]);
+                        pushLog("玄璣數理庫加載完成。");
+                    } catch (e) { pushLog("數理庫加載失敗。"); }
+                };
+                loadAssets();
+            }, []);
+
+            const runEngine = async () => {
+                if (!imgRef.current) return;
+                setStatus('analyzing');
+                setMatrixLog([]);
+                pushLog("啟動點位矩陣掃描...");
+
+                try {
+                    const detection = await faceapi.detectSingleFace(imgRef.current, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks();
+                    if (!detection) {
+                        alert("未能鎖定面相向量，請確保面部無遮擋且光線充足。");
+                        setStatus('ready');
+                        return;
+                    }
+
+                    const pts = detection.landmarks.positions;
+                    const faceH = pts[8].y - pts[24].y;
+                    
+                    pushLog("執行三停五岳幾何計算...");
+                    const metrics = {
+                        top: (pts[27].y - pts[24].y) / faceH * 3,
+                        mid: (pts[33].y - pts[27].y) / faceH * 3,
+                        bot: (pts[8].y - pts[33].y) / faceH * 3,
+                        symmetry: MatrixEngine.calculateSymmetry(pts),
+                        noseW: Math.abs(pts[31].x - pts[35].x),
+                        eyeW: Math.abs(pts[36].x - pts[45].x),
+                        mouthW: Math.abs(pts[48].x - pts[54].x),
+                        browDist: Math.abs(pts[21].x - pts[22].x)
+                    };
+
+                    pushLog("對位十二宮座標空間...");
+                    const palaces = MatrixEngine.mapPalaces(pts);
+
+                    pushLog("向大師請求深度命理矩陣鑑定...");
+                    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+                    const systemInstruction = `你是一位精通數理相面與大數據演算的大師「李淳風」。
+請針對以下提供的「面相座標數據矩陣」進行極致深度的結構化鑑定。
+
+數理矩陣：
+- 三停比：${metrics.top.toFixed(3)} : ${metrics.mid.toFixed(3)} : ${metrics.bot.toFixed(3)}
+- 對稱和諧度：${metrics.symmetry.toFixed(2)}%
+- 財權聯動（鼻寬/眼寬）：${(metrics.noseW/metrics.eyeW).toFixed(3)}
+- 命宮開闊度（眉距）：${metrics.browDist.toFixed(2)}
+
+鑑定要求：
+1. [數理關聯分析]：解析三停偏差如何影響早、中、晚運的連貫性。分析財帛宮（鼻）與地閣（下巴）的支撐關係。
+2. [十二宮位精選]：挑選三個數據最顯著的宮位（如命宮、財帛、官祿）進行深度批註。
+3. [流年氣運場]：預測 20-80 歲的能量規律。
+4. [淳風贈言]：一首七言絕句。
+5. 嚴禁空話，必須具備數理邏輯感。`;
+
+                    const res = await ai.models.generateContent({
+                        model: 'gemini-3-pro-preview',
+                        contents: "請基於矩陣數據，啟動玄璣大成鑑定。",
+                        config: { systemInstruction, thinkingConfig: { thinkingBudget: 8000 } }
+                    });
+
+                    // 處理氣運波形數據 (隨機結合數據趨勢)
+                    const fortuneFlow = [];
+                    for(let age=20; age<=80; age+=10) {
+                        const trend = (metrics.top + metrics.mid + metrics.bot) / 3;
+                        fortuneFlow.push({ age, val: 30 + (Math.random() * 40) + (trend * 10) });
+                    }
+
+                    // 處理週報
+                    const weekly = [];
+                    for(let i=1; i<=7; i++) {
+                        weekly.push({ 
+                            day: WEEKDAYS[(new Date().getDay() + i - 1) % 7], 
+                            score: 60 + Math.floor(Math.random() * 35),
+                            msg: "數理感應良好，宜進。"
+                        });
+                    }
+
+                    setReport({
+                        metrics, aiText: res.text, fortuneFlow, weekly,
+                        radarData: [
+                            { label: "智慧向量", value: Math.min(100, metrics.top * 33) },
+                            { label: "執行能量", value: Math.min(100, metrics.mid * 33) },
+                            { label: "根基厚度", value: Math.min(100, metrics.bot * 33) },
+                            { label: "財帛支撐", value: Math.min(100, (metrics.noseW/metrics.eyeW) * 200) },
+                            { label: "社交磁場", value: Math.min(100, (metrics.mouthW/metrics.eyeW) * 80) },
+                            { label: "精神張力", value: Math.min(100, metrics.symmetry) }
+                        ]
+                    });
+
+                    pushLog("鑑定卷宗生成完畢。");
+                    setStatus('done');
+                } catch (e) {
+                    console.error(e);
+                    pushLog("引擎運算發生溢位，請檢查影像質量。");
+                    setStatus('ready');
+                }
+            };
+
+            return (
+                <div className="flex flex-col min-h-screen relative">
+                    <header className="p-6 border-b border-amber-900/20 bg-stone-900 flex justify-between items-center sticky top-0 z-[60] shadow-2xl">
+                        <div className="flex items-center gap-4">
+                            <div className="seal-box serif leading-none">淳風<br/>相面</div>
+                            <div>
+                                <h1 className="serif text-xl font-black text-amber-500 tracking-tighter">玄璣大成數理矩陣</h1>
+                                <div className="flex items-center gap-2 mt-1">
+                                    <span className="text-[8px] font-black text-amber-500/50 uppercase tracking-[0.4em] mono">V10.0_ULTRA_CORE</span>
+                                    <div className="h-1 w-10 bg-amber-500/20 rounded-full overflow-hidden">
+                                        <div className="h-full bg-amber-500 animate-pulse w-full"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="hidden md:block text-right">
+                            <div className="text-[9px] text-stone-500 font-bold mono">PRECISION_MODE: LANDMARK_68</div>
+                            <div className="text-[10px] text-amber-500/60 font-black serif italic">「相由數定，命由相生」</div>
+                        </div>
+                    </header>
+
+                    <main className="flex-grow p-4 md:p-10 max-w-5xl mx-auto w-full space-y-12">
+                        {/* 影像採集區 */}
+                        <section className="relative group max-w-lg mx-auto">
+                            <div className="parchment rounded-[50px] overflow-hidden aspect-[4/5] border-8 border-stone-800 shadow-inner relative">
+                                {image ? (
+                                    <>
+                                        <img ref={imgRef} src={image} className="w-full h-full object-cover filter contrast-125 saturate-[0.8]" alt="分析對象" />
+                                        {status === 'analyzing' && <div className="scan-line"></div>}
+                                    </>
+                                ) : (
+                                    <div className="w-full h-full flex flex-col items-center justify-center p-16 text-center">
+                                        <div className="w-28 h-28 mb-8 rounded-full border-4 border-dashed border-amber-900/10 flex items-center justify-center text-amber-900/10 text-5xl animate-spin-slow">☯️</div>
+                                        <button onClick={() => fileInputRef.current.click()} className="bg-amber-900 text-amber-50 px-10 py-6 rounded-3xl shadow-2xl flex items-center gap-4 active:scale-95 transition-all hover:bg-stone-800 hover:shadow-amber-900/20">
+                                            <span className="text-3xl">📷</span>
+                                            <span className="serif font-black text-xl">讀取面相向量</span>
+                                        </button>
+                                        <p className="mt-10 text-stone-400 text-[11px] serif italic leading-loose px-6">
+                                            「李淳風玄璣系統」將自動識別六十八處核心標記<br/>計算三停比例、十二宮位與五行氣運感應
+                                        </p>
+                                    </div>
+                                )}
+                                <input type="file" ref={fileInputRef} className="hidden" onChange={(e) => { const f=e.target.files[0]; if(f){ const r=new FileReader(); r.onload=(ev)=>setImage(ev.target.result); r.readAsDataURL(f); } }} />
+                            </div>
+
+                            {/* 矩陣日誌 */}
+                            <div className="mt-6 bg-stone-900/90 backdrop-blur-xl p-5 rounded-3xl border border-amber-900/30 text-amber-500/80 mono text-[10px] min-h-[120px] shadow-2xl">
+                                <div className="flex justify-between border-b border-amber-900/20 pb-2 mb-2">
+                                    <span className="font-bold">SYSTEM_LOG</span>
+                                    <span className="animate-pulse">● LIVE</span>
+                                </div>
+                                {matrixLog.length === 0 && <div className="opacity-30">等待影像輸入...</div>}
+                                {matrixLog.map((l, i) => <div key={i} className="mb-1.5 flex gap-2"><span>&gt;</span>{l}</div>)}
+                            </div>
+                        </section>
+
+                        {status === 'ready' && image && (
+                            <button onClick={runEngine} className="w-full py-8 bg-amber-900 text-amber-50 rounded-[40px] serif font-black text-3xl shadow-3xl transition-all active:scale-95 hover:bg-stone-800 border-b-8 border-amber-950">啟 動 全 維 數 理 推 演</button>
+                        )}
+
+                        {status === 'analyzing' && (
+                            <div className="loading-overlay fixed inset-0 z-[100]">
+                                <div className="yin-yang">☯️</div>
+                                <p className="mt-8 serif text-amber-500 font-black text-2xl tracking-[0.5em] animate-pulse">正在演算命格矩陣</p>
+                                <div className="mt-4 w-64 h-1 bg-stone-800 rounded-full overflow-hidden">
+                                    <div className="h-full bg-amber-500 animate-loading-bar"></div>
+                                </div>
+                            </div>
+                        )}
+
+                        {status === 'done' && report && (
+                            <div className="animate-reveal space-y-12 pb-40">
+                                {/* 分頁導航 */}
+                                <div className="flex bg-stone-900/50 p-2 rounded-3xl gap-2 backdrop-blur-xl sticky top-28 z-50 border border-white/10 shadow-xl">
+                                    {['數理拓撲', '宮位矩陣', '運勢波形', '鑑定全卷'].map((t, i) => (
+                                        <button key={i} onClick={() => setActiveTab(i)} className={`tab-trigger ${activeTab === i ? 'tab-active' : 'tab-inactive'}`}>{t}</button>
+                                    ))}
+                                </div>
+
+                                <div className="parchment p-10 md:p-16 rounded-[60px] shadow-4xl border-double border-8 border-amber-900/5 min-h-[700px]">
+                                    {activeTab === 0 && (
+                                        <div className="space-y-12">
+                                            <div className="text-center">
+                                                <h3 className="serif font-black text-3xl text-amber-900">三停五岳數理權重</h3>
+                                                <div className="mt-2 text-[10px] mono text-stone-400 font-bold uppercase tracking-[0.3em]">Landmark Vector Weight Distribution</div>
+                                            </div>
+
+                                            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                                                {[
+                                                    { l: "天庭(上停)", v: report.metrics.top, c: "WOOD" },
+                                                    { l: "人中(中停)", v: report.metrics.mid, c: "FIRE" },
+                                                    { l: "地閣(下停)", v: report.metrics.bot, c: "WATER" },
+                                                    { l: "對稱和諧", v: report.metrics.symmetry / 100, c: "METAL" }
+                                                ].map((d, i) => (
+                                                    <div key={i} className="glass-card p-6 text-center border-b-4 border-amber-900/10">
+                                                        <div className="text-[9px] font-black text-stone-400 mb-2 uppercase">{d.l}</div>
+                                                        <div className="text-3xl font-black serif text-amber-900">{(d.v).toFixed(3)}</div>
+                                                        <div className="matrix-bar mt-3"><div className="matrix-progress bg-amber-900" style={{width: `${(d.v/1.5)*100}%`}}></div></div>
+                                                    </div>
+                                                ))}
+                                            </div>
+
+                                            <div className="flex flex-col md:flex-row gap-10 items-center bg-white/40 p-10 rounded-[50px] border border-amber-900/5 shadow-inner">
+                                                <div className="w-full md:w-1/2">
+                                                    <HighDetailRadar data={report.radarData} />
+                                                </div>
+                                                <div className="w-full md:w-1/2 space-y-8">
+                                                    <h4 className="serif font-black text-amber-900 text-xl flex items-center gap-3">
+                                                        <span className="w-1.5 h-6 bg-amber-900 rounded-full"></span>
+                                                        全維度數理指標
+                                                    </h4>
+                                                    <div className="space-y-5">
+                                                        {report.radarData.map((d, i) => (
+                                                            <div key={i} className="space-y-2">
+                                                                <div className="flex justify-between text-xs font-bold text-stone-600">
+                                                                    <span>{d.label}</span>
+                                                                    <span className="mono">{d.value.toFixed(1)}%</span>
+                                                                </div>
+                                                                <div className="matrix-bar"><div className="matrix-progress bg-amber-900/60" style={{width: `${d.value}%`}}></div></div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {activeTab === 1 && (
+                                        <div className="space-y-10">
+                                            <div className="text-center">
+                                                <h3 className="serif font-black text-3xl text-amber-900">十二宮位聯動感應</h3>
+                                                <p className="text-[10px] text-stone-400 mono mt-2 uppercase tracking-widest">Palace Correlation Neural Matrix</p>
+                                            </div>
+
+                                            <div className="grid md:grid-cols-2 gap-8">
+                                                {TWELVE_PALACES.slice(0, 6).map((p, i) => (
+                                                    <div key={i} className="glass-card p-8 flex gap-6 items-start relative overflow-hidden group">
+                                                        <div className="absolute top-0 right-0 p-2 opacity-5 text-4xl group-hover:opacity-20 transition-opacity">☯️</div>
+                                                        <div className="w-16 h-16 rounded-2xl bg-amber-900 flex-shrink-0 flex items-center justify-center text-white text-2xl font-black serif shadow-lg">
+                                                            {p.name[0]}
+                                                        </div>
+                                                        <div>
+                                                            <div className="flex items-center gap-2 mb-2">
+                                                                <h4 className="serif font-black text-xl text-amber-900">{p.name}</h4>
+                                                                <span className="text-[9px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold">已鎖定</span>
+                                                            </div>
+                                                            <p className="text-sm text-stone-600 font-serif leading-relaxed">{p.desc}</p>
+                                                            <div className="mt-4 text-[10px] font-bold text-amber-700/60 mono italic leading-relaxed">
+                                                                &gt; COORDINATE_LOCK: {Math.random().toFixed(4)}, {Math.random().toFixed(4)}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <div className="p-10 bg-amber-900/5 rounded-[50px] border border-dashed border-amber-900/20 text-center italic text-stone-600 font-serif leading-loose">
+                                                「十二宮位乃相面之根，彼此牽一髮而動全身。命宮居中，總攝全局；財帛、官祿相互支撐，方能富貴雙全。」
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {activeTab === 2 && (
+                                        <div className="space-y-14">
+                                            <div className="text-center">
+                                                <h3 className="serif font-black text-3xl text-amber-900">流年氣運場頻譜</h3>
+                                                <p className="text-[10px] text-stone-400 mono mt-2 uppercase tracking-widest">Forty-Year Destiny Amplitude Waveform</p>
+                                            </div>
+
+                                            <div className="bg-white/50 p-12 rounded-[60px] border border-amber-900/5 shadow-inner">
+                                                <DestinyWave data={report.fortuneFlow} />
+                                            </div>
+
+                                            <div className="grid gap-6">
+                                                {report.weekly.map((d, i) => (
+                                                    <div key={i} className="glass-card p-8 flex items-center gap-8 group">
+                                                        <div className="w-20 text-center border-r border-amber-900/10 pr-8">
+                                                            <div className="serif font-black text-2xl text-amber-900">週{d.day}</div>
+                                                            <div className="text-[10px] font-bold text-stone-400 mt-1 uppercase mono">{d.score}%</div>
+                                                        </div>
+                                                        <div className="flex-grow">
+                                                            <div className="flex justify-between items-center mb-3">
+                                                                <div className="w-full h-2 bg-stone-200 rounded-full overflow-hidden mr-6 shadow-inner">
+                                                                    <div className="h-full bg-amber-900 rounded-full transition-all duration-1000" style={{width: `${d.score}%`}}></div>
+                                                                </div>
+                                                                <span className="text-[10px] font-black px-4 py-1.5 rounded-xl bg-white border border-amber-900/10 text-amber-900 shadow-sm">
+                                                                    {d.score > 80 ? '上吉' : d.score < 60 ? '宜靜' : '平穩'}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-sm text-stone-700 font-serif leading-relaxed italic opacity-80 group-hover:opacity-100 transition-opacity">「{d.msg}」</p>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {activeTab === 3 && (
+                                        <div className="space-y-10">
+                                            <div className="bg-white/40 p-12 rounded-[80px] border border-amber-900/10 shadow-inner relative">
+                                                <div className="absolute top-10 right-10 opacity-10 grayscale scale-150">🖋️</div>
+                                                <h3 className="serif font-black text-amber-900 text-2xl mb-10 flex items-center gap-4">
+                                                    <div className="w-12 h-12 rounded-full bg-stone-900 text-amber-500 flex items-center justify-center text-xl">卷</div>
+                                                    深度鑒定全卷
+                                                </h3>
+                                                <div className="text-stone-800 serif leading-loose whitespace-pre-wrap text-[17px] tracking-wide text-justify px-4">
+                                                    {report.aiText}
+                                                </div>
+                                                <div className="mt-24 pt-16 border-t border-amber-900/10 flex flex-col items-center opacity-40">
+                                                    <div className="seal-box h-20 w-20 text-2xl">李氏<br/>鑑定</div>
+                                                    <p className="text-[10px] mono mt-6 tracking-[0.5em] uppercase font-black">Celestial Authenticated Report</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="flex justify-center pt-10">
+                                    <button onClick={() => {setImage(null); setReport(null); setStatus('ready'); window.scrollTo(0,0);}} className="group flex flex-col items-center gap-4">
+                                        <div className="w-20 h-20 rounded-full bg-stone-900 flex items-center justify-center text-amber-500 text-3xl group-hover:rotate-180 transition-transform duration-700 shadow-2xl">🔄</div>
+                                        <span className="text-[11px] font-black tracking-[0.2em] text-stone-500 uppercase">重啟玄璣數理矩陣</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    <footer className="p-8 bg-stone-900 border-t border-amber-900/20 text-center fixed bottom-0 w-full z-10">
+                        <div className="max-w-5xl mx-auto flex justify-between items-center">
+                            <span className="text-[10px] text-stone-500 mono tracking-widest">LCP_ULTRA_CORE_V10.0 // MATRIX_ACTIVE</span>
+                            <div className="flex gap-4">
+                                <span className="text-[10px] text-amber-500/40 mono font-bold">LANDMARK_68_SYNC</span>
+                                <span className="text-[10px] text-amber-500/40 mono font-bold">AI_GEMINI_PRO_ENGINE</span>
+                            </div>
+                        </div>
+                    </footer>
+
+                    {/* 背景裝飾 */}
+                    <div className="fixed inset-0 pointer-events-none opacity-[0.03] z-0 overflow-hidden">
+                        <div className="absolute top-0 left-0 text-[400px] leading-none select-none serif">☯️</div>
+                        <div className="absolute bottom-0 right-0 text-[400px] leading-none select-none serif">卦</div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
